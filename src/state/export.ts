@@ -42,25 +42,27 @@ export async function printOff(b: Board, it: Item, cut: Cut = CUT0, max = 4096):
 function flipped(g: CanvasRenderingContext2D, p: HTMLCanvasElement, x: number, y: number, w: number, h: number, flip: boolean) { g.imageSmoothingQuality = 'high'; if (flip) { g.save(); g.translate(x * 2 + w, 0); g.scale(-1, 1); } g.drawImage(p, x, y, w, h); if (flip) g.restore(); }
 
 const clean = (s: string) => s.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'photo';
-/** Everything on the line as separate files, one at a time so memory stays flat. */
-export async function printAll(b: Board, items: Item[], cut: Cut, tell: (n: number) => void): Promise<{ files: File[]; failed: string[] }> {
-  const files: File[] = [], failed: string[] = [], taken = new Set<string>();
+/** Everything on the line as separate files, one at a time so memory stays flat. Each goes to `out` the moment it's ready. */
+export async function printAll(b: Board, items: Item[], cut: Cut, tell: (n: number) => void, out: (f: File) => unknown): Promise<{ done: number; failed: string[] }> {
+  let done = 0; const failed: string[] = [], taken = new Set<string>();
   for (const [i, it] of items.entries()) {
     tell(i); await new Promise((r) => setTimeout(r));
-    try { const type = cut.type, blob = await blobOf(await printOff(b, it, cut), type); let n = `${clean(it.name ?? `photo ${i + 1}`)} binkli`; for (let k = 2; taken.has(n); k++) n = `${clean(it.name ?? 'photo')} binkli ${k}`; taken.add(n); files.push(new File([blob], `${n}.${type}`, { type: blob.type })); }
+    try { const type = cut.type, blob = await blobOf(await printOff(b, it, cut), type); let n = `${clean(it.name ?? `photo ${i + 1}`)} binkli`; for (let k = 2; taken.has(n); k++) n = `${clean(it.name ?? 'photo')} binkli ${k}`; taken.add(n); await out(new File([blob], `${n}.${type}`, { type: blob.type })); done++; }
     catch (e) { console.warn('print', e); failed.push(it.name ?? `photo ${i + 1}`); }
   }
-  return { files, failed };
+  return { done, failed };
 }
 export function save(blob: Blob, name: string) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 /** Browsers drop downloads that arrive all at once, so leave a gap between them. */
-export async function saveEach(files: File[]) { for (const f of files) { save(f, f.name); await new Promise((r) => setTimeout(r, 350)); } }
+export async function saveEach(files: File[]) { for (const f of files) await saveOne(f); }
+export async function saveOne(f: File) { save(f, f.name); await new Promise((r) => setTimeout(r, 350)); }
 type Dir = { getFileHandle: (n: string, o: { create: boolean }) => Promise<{ createWritable: () => Promise<{ write: (b: Blob) => Promise<void>; close: () => Promise<void> }> }>; name: string };
 const pickDir = () => (window as unknown as { showDirectoryPicker?: (o: object) => Promise<Dir> }).showDirectoryPicker;
 export const canFolder = () => !!pickDir();
 export const askFolder = () => pickDir()!.call(window, { mode: 'readwrite', id: 'binkli' });
-export async function toFolder(d: Dir, files: File[]) { for (const f of files) { const h = await d.getFileHandle(f.name, { create: true }), w = await h.createWritable(); await w.write(f); await w.close(); } }
-export const canShare = (files: File[]) => { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files }); } catch { return false; } };
+export async function toFolder(d: Dir, f: File) { const h = await d.getFileHandle(f.name, { create: true }), w = await h.createWritable(); await w.write(f); await w.close(); }
+/** Phones: hand the pictures to the share sheet, where "save to photos" lives. */
+export const canShare = (type: Cut['type']) => { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File(['x'], `x.${type}`, { type: type === 'jpg' ? 'image/jpeg' : 'image/png' })] }); } catch { return false; } };

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Board } from '../gl/board';
 import { findSubject, maskBounds } from '../state/cut';
 import { CUT0, SIZES, type Cut, type Item, type Page } from '../state/doc';
-import { askFolder, canFolder, canShare, printAll, printOff, saveEach, toFolder } from '../state/export';
+import { askFolder, canFolder, canShare, printAll, printOff, saveEach, saveOne, toFolder } from '../state/export';
 import { act, useStore } from '../state/store';
 import { Choice, Head, Label, Paint, Slider, Word } from './bits';
 import { hangFiles } from './Desk';
@@ -70,9 +70,12 @@ function SizeTab({ b, it, picked, cut }: { b: Board | null; it: Item; picked: bo
 function SaveTab({ b, items, it, proof, cut }: { b: Board | null; items: Item[]; it: Item | null; proof: Item; cut: Cut }) {
   const { job } = useStore(), [ready, setReady] = useState<File[] | null>(null), n = items.length, size = SIZES.find((s) => s.id === cut.size) ?? SIZES[0], key = JSON.stringify([items.map((i) => [i.id, i.stack, i.finish, i.mask, i.focus]), cut]);
   useEffect(() => setReady(null), [key]);
-  const make = async (l: Item[]) => { if (!b) return []; const { files, failed } = await printAll(b, l, cut, (k) => st().set({ job: { what: 'developing', at: k + 1, of: l.length } })); st().set({ job: null }); if (failed.length) st().say(`${failed.length} didn't come out: ${failed.slice(0, 2).join(', ')}`); return files; };
-  const go = async (l: Item[]) => { const files = await make(l); if (!files.length) return; if (canShare(files)) { setReady(files); return; } await saveEach(files); st().say(files.length === 1 ? 'saved to your downloads' : `${files.length} pictures saved to your downloads`); };
-  const folder = async () => { let d; try { d = await askFolder(); } catch { return; } const files = await make(items); try { await toFolder(d, files); st().say(`${files.length} pictures saved in "${d.name}"`); } catch { st().say("couldn't write to that folder"); } };
+  const make = async (l: Item[], out: (f: File) => unknown) => { if (!b) return 0; const { done, failed } = await printAll(b, l, cut, (k) => st().set({ job: { what: 'developing', at: k + 1, of: l.length } }), out); st().set({ job: null }); if (failed.length) st().say(`${failed.length} didn't come out: ${failed.slice(0, 2).join(', ')}`); return failed.length ? 0 : done; };
+  const go = async (l: Item[]) => {
+    if (canShare(cut.type)) { const files: File[] = []; await make(l, (f) => files.push(f)); if (files.length) setReady(files); return; }
+    const k = await make(l, saveOne); if (k) st().say(k === 1 ? 'saved to your downloads' : `${k} pictures saved to your downloads`);
+  };
+  const folder = async () => { let d: Awaited<ReturnType<typeof askFolder>>; try { d = await askFolder(); } catch { return; } const k = await make(items, (f) => toFolder(d, f)); if (k) st().say(`${k} pictures saved in "${d.name}"`); };
   return (
     <section><Head>save</Head><Proof b={b} it={proof} cut={cut} />
       <p className="aside">{size.id === 'same' ? 'each at its own size' : `${size.name}, ${cut.w} × ${cut.h}`}</p>
