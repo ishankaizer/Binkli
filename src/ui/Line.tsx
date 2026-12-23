@@ -19,7 +19,7 @@ let last: Tab = 'recipes';
 function Proof({ b, it, cut }: { b: Board | null; it: Item; cut: Cut }) {
   const ref = useRef<HTMLCanvasElement>(null), key = JSON.stringify([it.src, it.mask, it.stack, it.finish, it.focus, it.flip, it.crop, it.subject, cut]);
   useEffect(() => { if (!b) return; let dead = false; const stop = enqueue(() => void printOff(b, it, cut, 460).then((c) => { const o = ref.current; if (dead || !o) return; o.width = c.width; o.height = c.height; o.getContext('2d')!.drawImage(c, 0, 0); }).catch(() => null)); return () => { dead = true; stop(); }; }, [b, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <div className="proof" data-clear={!cut.mat && cut.type === 'png'}><canvas ref={ref} /></div>;
+  return <div className="proof" data-clear={!cut.mat}><canvas ref={ref} /></div>;
 }
 
 export default function LinePanel({ page }: { page: Page }) {
@@ -62,7 +62,7 @@ function SizeTab({ b, it, picked, cut }: { b: Board | null; it: Item; picked: bo
         {cut.size === 'own' && <div className="two"><Slider label="width" min={100} max={4096} step={10} value={cut.w} onChange={(w) => put({ w }, 'cw')} suffix=" px" /><Slider label="height" min={100} max={4096} step={10} value={cut.h} onChange={(h) => put({ h }, 'ch')} suffix=" px" /></div>}</section>
       {sized && <section><Choice label="photos that aren't that shape" options={['crop to fill', 'keep it whole']} value={cut.how === 'fill' ? 0 : 1} onChange={(i) => put({ how: i ? 'whole' : 'fill', ...(i && !cut.mat ? { mat: '#fbfaf5' } : {}) })} />
         {cut.how === 'fill' && !it.mask && (picked ? <Slider label={`this one: keep more of the ${wide ? 'left or right' : 'top or bottom'}`} min={0} max={100} def={50} value={Math.round(f[wide ? 0 : 1] * 100)} onChange={(v) => act.patch(it.id, { focus: wide ? [v / 100, f[1]] : [f[0], v / 100] }, 'focus')} /> : <p className="aside">tap a photo to choose which part of it stays</p>)}</section>}
-      <section><Head>behind it</Head><div className="words"><Word on={!cut.mat} onClick={() => put({ mat: '', type: 'png' })}>nothing, see-through</Word><Word on={!!cut.mat} onClick={() => put({ mat: cut.mat || '#fbfaf5' })}>a colour</Word></div>{cut.mat && <Paint label="colour" value={cut.mat} onChange={(mat) => put({ mat }, 'mat')} />}<p className="aside">shows round cut-outs, borders and photos kept whole</p><Proof b={b} it={it} cut={cut} /></section>
+      <section><Head>behind it</Head><div className="words"><Word on={!cut.mat} onClick={() => put({ mat: '' })}>nothing, see-through</Word><Word on={!!cut.mat} onClick={() => put({ mat: cut.mat || '#fbfaf5' })}>a colour</Word></div>{cut.mat && <Paint label="colour" value={cut.mat} onChange={(mat) => put({ mat }, 'mat')} />}<p className="aside">shows round cut-outs, borders and photos kept whole</p><Proof b={b} it={it} cut={cut} /></section>
     </>
   );
 }
@@ -72,14 +72,15 @@ function SaveTab({ b, items, it, proof, cut }: { b: Board | null; items: Item[];
   useEffect(() => setReady(null), [key]);
   const make = async (l: Item[], out: (f: File) => unknown) => { if (!b) return 0; const { done, failed } = await printAll(b, l, cut, (k) => st().set({ job: { what: 'developing', at: k + 1, of: l.length } }), out); st().set({ job: null }); if (failed.length) st().say(`${failed.length} didn't come out: ${failed.slice(0, 2).join(', ')}`); return failed.length ? 0 : done; };
   const go = async (l: Item[]) => {
-    if (canShare(cut.type)) { const files: File[] = []; await make(l, (f) => files.push(f)); if (files.length) setReady(files); return; }
+    if (canShare()) { const files: File[] = []; await make(l, (f) => files.push(f)); if (files.length) setReady(files); return; }
     const k = await make(l, saveOne); if (k) st().say(k === 1 ? 'saved to your downloads' : `${k} pictures saved to your downloads`);
   };
   const folder = async () => { let d: Awaited<ReturnType<typeof askFolder>>; try { d = await askFolder(); } catch { return; } const k = await make(items, (f) => toFolder(d, f)); if (k) st().say(`${k} pictures saved in "${d.name}"`); };
   return (
     <section><Head>save</Head><Proof b={b} it={proof} cut={cut} />
       <p className="aside">{size.id === 'same' ? 'each at its own size' : `${size.name}, ${cut.w} × ${cut.h}`}</p>
-      <Choice label="file" options={['PNG, perfect', 'JPG, smaller']} value={cut.type === 'png' ? 0 : 1} onChange={(i) => act.page({ cut: { ...cut, type: i ? 'jpg' : 'png' } })} />
+      <Choice label="file" options={['small, for sharing', 'full quality']} value={cut.type === 'full' ? 1 : 0} onChange={(i) => act.page({ cut: { ...cut, type: i ? 'full' : 'small' } })} />
+      <p className="aside">{cut.type === 'full' ? 'PNG, nothing lost. big files' : `JPG${size.id === 'same' ? ', up to 2048 px' : ''}. see-through ones stay PNG`}</p>
       {ready ? <><div className="row"><Label tone="red" onClick={() => void navigator.share({ files: ready }).then(() => setReady(null)).catch(() => null)}>{`send ${ready.length} to photos`}</Label></div><Word onClick={() => void saveEach(ready)}>download them instead</Word></>
         : <><div className="row"><Label tone="red" disabled={!!job || !b} onClick={() => void go(items)}>{job ? `${job.what} ${job.at} of ${job.of}` : n === 1 ? 'save it' : `save all ${n}`}</Label>{it && n > 1 && <Label disabled={!!job || !b} onClick={() => void go([it])}>just this one</Label>}</div>{canFolder() && n > 1 && <Word disabled={!!job || !b} onClick={() => void folder()}>save into a folder</Word>}<p className="aside">{n > 1 ? `${n} separate files, no zip. your browser may ask once if that's all right` : ''}</p></>}
     </section>

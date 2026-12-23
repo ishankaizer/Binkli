@@ -304,3 +304,4 @@ first — see [`architecture.md`](./architecture.md) for current file layout,
    - 54 recipes by mood, and your own can be saved.
    - 19 more papers, 8 more desks, 32 more fonts, 17 more materials, word shapes, a steadier pen.
    - Five opening rooms, five starter pages, and famous pictures to borrow.
+16. Downloads default to small files (a full page went from about 12 MB to 1.5 MB); "full quality" keeps the lossless PNG.

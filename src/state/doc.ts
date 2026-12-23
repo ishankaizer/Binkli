@@ -39,7 +39,7 @@ export interface Item {
 }
 
 /** How everything on the line leaves the building. */
-export interface Cut { size: string; w: number; h: number; how: 'fill' | 'whole'; mat: string; type: 'png' | 'jpg' }
+export interface Cut { size: string; w: number; h: number; how: 'fill' | 'whole'; mat: string; type: 'small' | 'full' }
 export const SIZES: { id: string; name: string; note: string; w: number; h: number }[] = [
   { id: 'same', name: 'as they are', note: 'own sizes', w: 0, h: 0 },
   { id: 'post', name: 'Instagram post', note: '1080 × 1350', w: 1080, h: 1350 },
@@ -49,7 +49,7 @@ export const SIZES: { id: string; name: string; note: string; w: number; h: numb
   { id: 'wide', name: 'landscape', note: '1080 × 566', w: 1080, h: 566 },
   { id: 'own', name: 'my own', note: 'any size', w: 1600, h: 1200 },
 ];
-export const CUT0: Cut = { size: 'same', w: 0, h: 0, how: 'fill', mat: '', type: 'png' };
+export const CUT0: Cut = { size: 'same', w: 0, h: 0, how: 'fill', mat: '', type: 'small' };
 
 export type PaperKind = 'grid' | 'ruled' | 'dots' | 'plain' | 'kraft' | 'black' | 'blueprint' | 'legal' | 'music' | 'iso' | 'hex' | 'planner' | 'handwriting' | 'ledger' | 'storyboard' | 'newsprint' | 'coldpress' | 'aged' | 'chalkboard' | 'cork' | 'candy' | 'pink' | 'mint' | 'starmap' | 'graph';
 export type DeskKind = 'meadow' | 'mat' | 'gingham' | 'collage' | 'felt' | 'custom' | 'tiles' | 'wrap' | 'satin' | 'bricks' | 'cord' | 'oak' | 'arcade' | 'terrazzo';

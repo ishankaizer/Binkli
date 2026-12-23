@@ -4,11 +4,11 @@ import { PAPER_PRESETS, TAPE_PRESETS } from '../gl/stock';
 import { defaultText } from '../gl/type';
 import { loadPic, putAsset } from '../state/assets';
 import { DESKS, FIN, PAPERS, paper, photo, sticker, tape, words, type DeskKind, type Item, type Page } from '../state/doc';
-import { FORMATS, itemBlob, pageBlob, pageTex, save } from '../state/export';
+import { FORMATS, extOf, itemBlob, pageBlob, pageTex, save } from '../state/export';
 import { MOODS, RECIPES, cook, type Mood, type Recipe } from '../state/recipes';
 import { PICTURES, SCENES, fill } from '../state/starter';
 import { act, followers, here, useStore } from '../state/store';
-import { Few, Head, Label, Paint, Slider, Word } from './bits';
+import { Choice, Few, Head, Label, Paint, Slider, Word } from './bits';
 import { addFiles, hangFiles } from './Desk';
 import { MatGrid } from './Edit';
 import { useBoard, useRender } from './engine';
@@ -79,14 +79,16 @@ const KEYS: [string, [string, string][]][] = [
 ];
 export const KeysDrawer = () => <>{KEYS.map(([h, l]) => <section key={h}><Head>{h}</Head><dl className="keys">{l.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>)}</>;
 
+let lastFull = false;
 export function ExportDrawer() {
-  const board = useBoard(), { doc, sel, dark } = useStore(), page = here(doc), item = page.items.find((i) => i.id === sel) ?? null; const [fmt, setFmt] = useState(FORMATS[0]); const [torch, setTorch] = useState(dark); const [busy, setBusy] = useState(false);
+  const board = useBoard(), { doc, sel, dark } = useStore(), page = here(doc), item = page.items.find((i) => i.id === sel) ?? null; const [fmt, setFmt] = useState(FORMATS[0]); const [torch, setTorch] = useState(dark); const [busy, setBusy] = useState(false); const [full, setFull] = useState(lastFull); const size = (v: boolean) => { setFull(v); lastFull = v; };
   const run = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); await new Promise((r) => setTimeout(r, 40)); try { await f(); } catch (e) { console.warn(e); st().say("that didn't work. try a smaller size"); } finally { setBusy(false); } };
   const key = `x|${fmt.id}|${torch}|${doc.desk}|${doc.deskSrc ?? ''}|${JSON.stringify(page)}`; const ref = useRender(key, async (b) => { await b.load(page.items); return pageTex(b, page, fmt, torch, 560 / Math.max(fmt.w, fmt.h)); });
   return <section><Head>take it home</Head><div className="proof" data-f={fmt.id}><canvas ref={ref} /></div>
-    <div className="words">{FORMATS.map((f) => <Word key={f.id} on={f.id === fmt.id} title={f.note} onClick={() => setFmt(f)}>{f.name}</Word>)}</div><div className="words"><Word on={torch} onClick={() => setTorch(!torch)}>by torchlight</Word><span className="aside">{fmt.note} png</span></div>
-    <div className="row"><Label tone="red" disabled={busy || !board} onClick={() => void run(async () => { save(await pageBlob(board!, page, fmt, torch), `binkli-${fmt.id}.png`); st().say('saved to your downloads'); })}>{busy ? 'developing' : 'save picture'}</Label><Label tone="blue" disabled={busy || !board} onClick={() => void run(async () => { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pageBlob(board!, page, fmt, torch) })]); st().say('copied'); })}>copy</Label></div>
-    {item && <><Head>just this one</Head><p className="aside">the thing you picked, on its own, see-through behind</p><Label disabled={busy || !board} onClick={() => void run(async () => { save(await itemBlob(board!, item), 'binkli-cutout.png'); st().say('saved to your downloads'); })}>save cut-out</Label></>}</section>;
+    <div className="words">{FORMATS.map((f) => <Word key={f.id} on={f.id === fmt.id} title={f.note} onClick={() => setFmt(f)}>{f.name}</Word>)}</div><div className="words"><Word on={torch} onClick={() => setTorch(!torch)}>by torchlight</Word><span className="aside">{fmt.note}</span></div>
+    <Choice label="file" options={['small, for sharing', 'full quality']} value={full ? 1 : 0} onChange={(i) => size(i === 1)} />
+    <div className="row"><Label tone="red" disabled={busy || !board} onClick={() => void run(async () => { const f = await pageBlob(board!, page, fmt, torch, full); save(f, `binkli-${fmt.id}.${extOf(f)}`); st().say('saved to your downloads'); })}>{busy ? 'developing' : 'save picture'}</Label><Label tone="blue" disabled={busy || !board} onClick={() => void run(async () => { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pageBlob(board!, page, fmt, torch, true) })]); st().say('copied'); })}>copy</Label></div>
+    {item && <><Head>just this one</Head><p className="aside">the thing you picked, on its own, see-through behind</p><Label disabled={busy || !board} onClick={() => void run(async () => { const f = await itemBlob(board!, item, full); save(f, `binkli-cutout.${extOf(f)}`); st().say('saved to your downloads'); })}>save cut-out</Label></>}</section>;
 }
 
 function PageThumb({ page }: { page: Page }) {

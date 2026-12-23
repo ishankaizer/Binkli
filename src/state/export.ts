@@ -12,29 +12,36 @@ export const FORMATS: Format[] = [
   { id: 'wide', name: 'wallpaper', note: '3840 × 2160', w: 3840, h: 2160, desk: true },
 ];
 const canvasOf = (b: Board, t: Tex) => { const d = b.core.read(t); b.core.release(t); const c = document.createElement('canvas'); c.width = d.width; c.height = d.height; c.getContext('2d')!.putImageData(d, 0, 0); return c; };
-const blobOf = (c: HTMLCanvasElement, type: 'png' | 'jpg' = 'png') => new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('encode'))), type === 'jpg' ? 'image/jpeg' : 'image/png', 0.93));
+const blobOf = (c: HTMLCanvasElement, type: 'image/png' | 'image/jpeg' = 'image/png') => new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('encode'))), type, 0.9));
+const seeThrough = (c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true; return false; };
+/** Paper and film grain barely compress as PNG, so a small file is a JPG unless something shows through it. */
+const encode = (c: HTMLCanvasElement, full: boolean) => blobOf(c, full || seeThrough(c) ? 'image/png' : 'image/jpeg');
+export const extOf = (b: Blob) => (b.type === 'image/jpeg' ? 'jpg' : 'png');
 
 export function pageTex(b: Board, page: Page, f: Format, dark: boolean, k = 1): Tex {
   const w = Math.round(f.w * k), h = Math.round(f.h * k);
   const z = f.desk ? Math.min((w * 0.9) / PAGE_W, (h * 0.84) / PAGE_H) : w / PAGE_W;
   return b.renderPage(page, w, h, { x: PAGE_W / 2, y: PAGE_H / 2, z }, { dark, bare: !f.desk, lamp: dark ? [w * 0.46, h * 0.42] : undefined });
 }
-export async function pageBlob(b: Board, page: Page, f: Format, dark: boolean) { await b.load(page.items); return blobOf(canvasOf(b, pageTex(b, page, f, dark))); }
-export async function itemBlob(b: Board, it: Item) { await b.load([it]); return blobOf(canvasOf(b, b.flat(it, 2400, { shadow: false }))); }
+export async function pageBlob(b: Board, page: Page, f: Format, dark: boolean, full: boolean) {
+  await b.load(page.items); const c = canvasOf(b, pageTex(b, page, f, dark)); if (full) return blobOf(c);
+  const g = c.getContext('2d')!; g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); return blobOf(c, 'image/jpeg');
+}
+export async function itemBlob(b: Board, it: Item, full: boolean) { await b.load([it]); return encode(canvasOf(b, b.flat(it, full ? 2400 : 1400, { shadow: false })), full); }
 
 /** One photo off the line at its final size. `max` shrinks it for previews; leave it out for the real thing. */
 export async function printOff(b: Board, it: Item, cut: Cut = CUT0, max = 4096): Promise<HTMLCanvasElement> {
   const real = max >= 4096; b.full = real;
   try {
     await b.load([it]);
-    const crop = cropTo(it, cut), nat = it.nat ?? [it.w * 3, it.h * 3], nw = nat[0] * crop.w, nh = nat[1] * crop.h, lim = Math.min(4096, b.core.maxTex);
+    const crop = cropTo(it, cut), nat = it.nat ?? [it.w * 3, it.h * 3], nw = nat[0] * crop.w, nh = nat[1] * crop.h, lim = Math.min(cut.type === 'full' ? 4096 : it.mask ? 1600 : 2048, b.core.maxTex);
     const sized = cut.w > 0, k0 = Math.min(1, lim / Math.max(nw, nh)), W0 = sized ? cut.w : Math.round(nw * k0), H0 = sized ? cut.h : Math.round(nh * k0), k = Math.min(1, max / Math.max(W0, H0)), W = Math.max(1, Math.round(W0 * k)), H = Math.max(1, Math.round(H0 * k));
     const plain = it.finish.cut === 'bare' && it.finish.coat === 'paper' && !it.finish.round, c = document.createElement('canvas'), g = c.getContext('2d')!;
     /* the picture itself: pixel-for-pixel when nothing physical has been done to it, otherwise with its border and shine */
     const draw = (w: number, h: number) => { const q = { ...it, crop, w, h, rot: 0 }; if (plain) { const base = b.content(q, w, h), out = b.fx.stack(q.stack, base, q.seed, b.subject(q, q.stack)); if (out !== base) b.core.release(base); return canvasOf(b, out); } return canvasOf(b, b.flat(q, Math.max(w, h), { shadow: false })); };
     const a = nw / nh, fitting = sized && (cut.how === 'whole' || !!it.mask || !plain);
-    c.width = W; c.height = H; if (cut.mat || cut.type === 'jpg') { g.fillStyle = cut.mat || '#ffffff'; g.fillRect(0, 0, W, H); }
-    if (!fitting) { const p = draw(W, H); if (p.width !== W || p.height !== H) { c.width = p.width; c.height = p.height; if (cut.mat || cut.type === 'jpg') { g.fillStyle = cut.mat || '#ffffff'; g.fillRect(0, 0, c.width, c.height); } } flipped(g, p, 0, 0, c.width, c.height, it.flip); return c; }
+    c.width = W; c.height = H; if (cut.mat) { g.fillStyle = cut.mat; g.fillRect(0, 0, W, H); }
+    if (!fitting) { const p = draw(W, H); if (p.width !== W || p.height !== H) { c.width = p.width; c.height = p.height; if (cut.mat) { g.fillStyle = cut.mat; g.fillRect(0, 0, c.width, c.height); } } flipped(g, p, 0, 0, c.width, c.height, it.flip); return c; }
     const room = it.mask || !plain ? 0.9 : 1, w = Math.round(Math.min(W * room, H * room * a)), h = Math.round(w / a), p = draw(w, h), s = Math.min((W * room) / p.width, (H * room) / p.height, 1), pw = p.width * s, ph = p.height * s;
     flipped(g, p, (W - pw) / 2, (H - ph) / 2, pw, ph, it.flip); return c;
   } finally { b.full = false; if (real && it.nat && it.src) b.drop(it.src); }
@@ -47,7 +54,7 @@ export async function printAll(b: Board, items: Item[], cut: Cut, tell: (n: numb
   let done = 0; const failed: string[] = [], taken = new Set<string>();
   for (const [i, it] of items.entries()) {
     tell(i); await new Promise((r) => setTimeout(r));
-    try { const type = cut.type, blob = await blobOf(await printOff(b, it, cut), type); let n = `${clean(it.name ?? `photo ${i + 1}`)} binkli`; for (let k = 2; taken.has(n); k++) n = `${clean(it.name ?? 'photo')} binkli ${k}`; taken.add(n); await out(new File([blob], `${n}.${type}`, { type: blob.type })); done++; }
+    try { const blob = await encode(await printOff(b, it, cut), cut.type === 'full'); let n = `${clean(it.name ?? `photo ${i + 1}`)} binkli`; for (let k = 2; taken.has(n); k++) n = `${clean(it.name ?? 'photo')} binkli ${k}`; taken.add(n); await out(new File([blob], `${n}.${extOf(blob)}`, { type: blob.type })); done++; }
     catch (e) { console.warn('print', e); failed.push(it.name ?? `photo ${i + 1}`); }
   }
   return { done, failed };
@@ -65,4 +72,4 @@ export const canFolder = () => !!pickDir();
 export const askFolder = () => pickDir()!.call(window, { mode: 'readwrite', id: 'binkli' });
 export async function toFolder(d: Dir, f: File) { const h = await d.getFileHandle(f.name, { create: true }), w = await h.createWritable(); await w.write(f); await w.close(); }
 /** Phones: hand the pictures to the share sheet, where "save to photos" lives. */
-export const canShare = (type: Cut['type']) => { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File(['x'], `x.${type}`, { type: type === 'jpg' ? 'image/jpeg' : 'image/png' })] }); } catch { return false; } };
+export const canShare = () => { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); } catch { return false; } };
