@@ -77,7 +77,7 @@ export default function Desk({ onBoard }: { onBoard: (b: Board) => void }) {
     document.documentElement.style.setProperty('--sheet-top', `${sheetTop}px`);
     const l = narrow ? 14 : 44, r = narrow ? W - 14 : W - (open ? PANEL_W + 52 : 44), t = narrow ? 62 : 74, bt = narrow ? (busy ? sheetTop - 26 : H - 120) : H - 118;
     fit.current = { z: Math.max(0.05, Math.min((r - l) / PAGE_W, (bt - t) / PAGE_H)), cx: (l + r) / 2, cy: (t + bt) / 2, W: r - l, H: bt - t };
-    const f = fit.current; b.deskK = Math.max(1, (W + 2 * Math.abs(f.cx - W / 2)) / f.z / 2400, (H + 2 * Math.abs(f.cy - H / 2)) / f.z / 1680) * 1.01;
+    const f = fit.current; b.deskK = Math.max(1, (2 * Math.max(f.cx, (narrow || !open ? W : W - PANEL_W + 60) - f.cx)) / f.z / 2400, (H + 2 * Math.abs(f.cy - H / 2)) / f.z / 1680);
     applyCam(jump); if (jump) b.jumpPanel(); else b.invalidate();
   }, [applyCam]);
 
@@ -92,9 +92,15 @@ export default function Desk({ onBoard }: { onBoard: (b: Board) => void }) {
       el.style.width = `${(it.w + pad * 2) * v.z * p.s}px`; el.style.height = `${(it.h + pad * 2) * v.z * p.s}px`;
       el.style.transform = `translate(${(p.x - v.x) * v.z + innerWidth / 2}px, ${(p.y - v.y) * v.z + innerHeight / 2}px) rotate(${p.rot}rad) translate(-50%, -50%)`;
     };
-    b.onSlow = () => { if (quality.current > 0.5 && !(import.meta.env.DEV && location.hash === '#hq')) { quality.current *= 0.82; layout(true); } };
+    b.onSlow = () => { if (quality.current > 0.72 && !(import.meta.env.DEV && location.hash === '#hq')) { quality.current *= 0.82; layout(true); } };
     const rs = () => layout(true); addEventListener('resize', rs);
-    const lamp = (e: PointerEvent) => b.setLamp(e.clientX, e.clientY, 1), off = () => { if (!st().dark) b.setLamp(innerWidth / 2, innerHeight / 3, 0); };
+    const lamp = (e: PointerEvent) => {
+      const s = st(), over = !s.intro && (b.panel.sheet ? e.clientY > b.panel.at : e.clientX > b.panel.at + 30);
+      if (!over || !s.dark) { b.setLamp(e.clientX, e.clientY, 1); return; }
+      const it = here(s.doc).items.find((i) => i.id === s.sel), v = b.view;        // while your hand is on the tools, leave the torch on the work
+      b.setLamp(((it?.x ?? PAGE_W * 0.5) - v.x) * v.z + innerWidth / 2, ((it?.y ?? PAGE_H * 0.45) - v.y) * v.z + innerHeight / 2, 1);
+    };
+    const off = () => { if (!st().dark) b.setLamp(innerWidth / 2, innerHeight / 3, 0); };
     addEventListener('pointermove', lamp, { passive: true }); addEventListener('pointerdown', lamp, { passive: true }); document.documentElement.addEventListener('pointerleave', off);
     if (import.meta.env.DEV) (window as unknown as { __board: Board }).__board = b;
     return () => { removeEventListener('resize', rs); removeEventListener('pointermove', lamp); removeEventListener('pointerdown', lamp); document.documentElement.removeEventListener('pointerleave', off); };
@@ -130,7 +136,7 @@ export default function Desk({ onBoard }: { onBoard: (b: Board) => void }) {
 
   /* crayon + scissors draw on a light overlay, then become real things on release */
   const sketch = useCallback((e: React.PointerEvent, cut: Item | null) => {
-    const c = ink.current!; const d = Math.min(2, devicePixelRatio); c.width = innerWidth * d; c.height = innerHeight * d; const g = c.getContext('2d')!; g.scale(d, d); g.lineCap = g.lineJoin = 'round';
+    const c = ink.current!, began = performance.now(); const d = Math.min(2, devicePixelRatio); c.width = innerWidth * d; c.height = innerHeight * d; const g = c.getContext('2d')!; g.scale(d, d); g.lineCap = g.lineJoin = 'round';
     const k = st().crayon, z = board.current!.view.z, pts: number[] = [e.clientX, e.clientY]; g.strokeStyle = cut ? '#fff' : k.c1; g.lineWidth = cut ? 2.5 : k.size * z; if (cut) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 3; g.setLineDash([9, 7]); } else g.globalAlpha = 0.9;
     const paint = () => { g.clearRect(0, 0, innerWidth, innerHeight); g.beginPath(); for (let i = 0; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); if (pts.length <= 2) g.lineTo(pts[0] + 0.1, pts[1]); g.stroke(); };
     paint();
@@ -141,7 +147,7 @@ export default function Desk({ onBoard }: { onBoard: (b: Board) => void }) {
         st().set({ tool: 'move' }); void snip(cut.src!, uv, cut.mask).then((m) => fitToMask(cut, m, cut.finish.cut === 'print' || cut.finish.cut === 'instant' || cut.finish.cut === 'stamp' ? { finish: { ...cut.finish, cut: 'scissors', coat: 'paper', border: 3 } } : {})).catch(() => st().say("the scissors slipped, try that again")); return;
       }
       const P: number[] = []; for (let i = 0; i < pts.length; i += 2) { const p = toPage(pts[i], pts[i + 1]); P.push(p.x, p.y); }
-      const s = st(), prev = here(s.doc).items.at(-1); const join = prev?.kind === 'drawing' && prev.id === lastDraw.current.id && performance.now() - lastDraw.current.t < 2200 && prev.drawing?.mat === k.mat && prev.drawing.c1 === k.c1 && !prev.rot ? prev : null;
+      const s = st(), prev = here(s.doc).items.at(-1); const join = prev?.kind === 'drawing' && prev.id === lastDraw.current.id && began - lastDraw.current.t < 2200 && prev.drawing?.mat === k.mat && prev.drawing.c1 === k.c1 && !prev.rot ? prev : null;
       const all: { p: number[]; w: number }[] = [{ p: P, w: k.size }]; if (join) for (const q of join.drawing!.strokes) all.unshift({ p: q.pts.map((v, i) => (i % 2 ? join.y + (v - 0.5) * join.h : join.x + (v - 0.5) * join.w)), w: q.w * join.w });
       const xs = all.flatMap((q) => q.p.filter((_, i) => !(i % 2))), ys = all.flatMap((q) => q.p.filter((_, i) => i % 2)), m = Math.max(...all.map((q) => q.w)) * 1.6 + 8;
       const x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m, y1 = Math.max(...ys) + m, w = x1 - x0, h = y1 - y0;

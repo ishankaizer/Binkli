@@ -35,7 +35,7 @@ function letter(ch: string, col: string) {
 }
 
 interface Body { o: T.Group; hx: number; hy: number; hz: number; x: number; y: number; vx: number; vy: number; r: number; vr: number; hr: number; tx: number; ty: number; rad: number; wait: number; ph: number }
-const CRITTERS: [string, number, number, number, number][] = [['cat-pink', -0.74, -0.52, 2.5, -0.12], ['star-face', 0.76, 0.56, 2.2, 0.2], ['tomato', -0.72, 0.6, 1.9, -0.2], ['trex', 0.72, -0.56, 2.5, 0.08], ['fish-starburst', 0.22, 0.74, 1.9, -0.1], ['monkey-red', -0.27, -0.76, 1.8, 0.16], ['worm-1', 0.28, -0.8, 2.1, -0.08], ['tiger-leap', -0.24, 0.76, 2, 0.1]];
+const CRITTERS: [string, number, number, number, number][] = [['cat-pink', -0.8, -0.5, 2.5, -0.12], ['star-face', 0.76, 0.56, 2.2, 0.2], ['tomato', -0.72, 0.6, 1.9, -0.2], ['trex', 0.8, -0.52, 2.5, 0.08], ['fish-starburst', 0.22, 0.74, 1.9, -0.1], ['monkey-red', -0.47, -0.72, 1.8, 0.16], ['worm-1', 0.47, -0.76, 2.1, -0.08], ['tiger-leap', -0.24, 0.76, 2, 0.1]];
 
 export default function Intro({ first, leaving, onEnter }: { first: boolean; leaving: boolean; onEnter: (how: 'open' | 'photo') => void }) {
   const host = useRef<HTMLCanvasElement>(null), out = useRef(leaving); out.current = leaving; const [flat, setFlat] = useState(false);
@@ -57,7 +57,7 @@ export default function Intro({ first, leaving, onEnter }: { first: boolean; lea
     const body = (o: T.Group, rad: number, hr: number, hz: number, wait: number): Body => { const b = { o, hx: 0, hy: 0, hz, x: 0, y: 14, vx: 0, vy: 0, r: hr + (Math.random() - 0.5) * 2, vr: 0, hr, tx: 0, ty: 0, rad, wait, ph: Math.random() * 9 }; bodies.push(b); scene.add(o); return b; };
     const size = () => {
       const w = innerWidth, h = innerHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); vh = 2 * Math.tan((34 * Math.PI) / 360) * 15; vw = vh * cam.aspect; const tall = cam.aspect < 0.9;
-      const total = letters.reduce((s, l) => s + l.w, 0) * 0.94, k = Math.min(1, (vw * (tall ? 0.9 : 0.62)) / (total || 1)); let x = (-total * k) / 2; for (const l of letters) { const lw = l.w * 0.94 * k; put(l.b, x + lw / 2, 0.35 + (l.b.ph % 1) * 0.12 - l.drop * k); l.b.o.scale.setScalar(k); x += lw; }
+      const total = letters.reduce((s, l) => s + l.w, 0) * 0.94, k = Math.min(1, (vw * (tall ? 0.9 : 0.62)) / (total || 1)); let x = (-total * k) / 2; for (const l of letters) { const lw = l.w * 0.94 * k; put(l.b, x + lw / 2, 0.62 + (l.b.ph % 1) * 0.12 - l.drop * k); l.b.o.scale.setScalar(k); x += lw; }
       for (const { b, f } of pals) { const s = tall ? 0.62 : Math.min(1, vw / 15); b.o.scale.setScalar(s); put(b, f[1] * (vw / 2) * (tall ? 0.86 : 0.98), f[2] * (vh / 2) * (tall ? 0.94 : 0.88)); }
     };
     void (async () => {

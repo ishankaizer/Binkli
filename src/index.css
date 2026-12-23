@@ -54,7 +54,7 @@ body.is-holding,body.is-holding *{cursor:grabbing!important}
 
 /* the torn sheet. its paper is drawn by the engine; this only holds what's written on it */
 .panel{position:fixed;z-index:6;right:0;top:0;bottom:0;width:400px;padding-left:50px;pointer-events:none}
-.panel-in{position:relative;height:100%;overflow:hidden auto;padding:26px 24px 60px 16px;pointer-events:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 28%,transparent) transparent;overscroll-behavior:contain;-webkit-mask:linear-gradient(transparent 0,#000 24px,#000 calc(100% - 46px),transparent);mask:linear-gradient(transparent 0,#000 24px,#000 calc(100% - 46px),transparent);animation:settle .42s var(--spring) both;color:var(--ink);transition:color .6s}
+.panel-in{position:relative;height:100%;overflow:hidden auto;padding:26px 24px 60px 16px;pointer-events:auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 28%,transparent) transparent;overscroll-behavior:contain;overflow-anchor:none;-webkit-mask:linear-gradient(transparent 0,#000 24px,#000 calc(100% - 46px),transparent);mask:linear-gradient(transparent 0,#000 24px,#000 calc(100% - 46px),transparent);animation:settle .42s var(--spring) both;color:var(--ink);transition:color .6s}
 @keyframes settle{from{transform:translateX(26px);opacity:0}}
 .panel section{margin-bottom:30px;display:flex;flex-direction:column;gap:13px;align-items:stretch}
 .panel section>.label,.panel section>.word{align-self:flex-start}.panel section>.word{margin-left:-8px}

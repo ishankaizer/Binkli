@@ -6,6 +6,7 @@ import { COATS, CUTS, type Finish } from '../gl/finish';
 import { MAT, MATERIALS } from '../gl/materials';
 import { PAPER_PRESETS, PATTERNS, TAPE_PRESETS } from '../gl/stock';
 import { FONTS } from '../gl/type';
+import { loadPic, putAsset } from '../state/assets';
 import { warmCutter } from '../state/cut';
 import type { Item } from '../state/doc';
 import { act, useStore } from '../state/store';
@@ -51,7 +52,7 @@ function EffectsTab({ item }: { item: Item }) {
   const patch = (p: Partial<Layer>, tag?: string) => layer && setStack(item.id, (s) => s.map((l) => (l.id === layer.id ? { ...l, ...p } : l)), tag);
   const hover = (id: string | null) => set().set({ preview: id ? { id: item.id, stack: [...item.stack, newLayer(id)] } : null });
   useEffect(() => () => set().set({ preview: null }), []);
-  const add = (id: string) => { const l = newLayer(id); set().set({ preview: null }); setStack(item.id, (s) => [...s, l]); setOpen(l.id); };
+  const add = (id: string) => { const l = newLayer(id); set().set({ preview: null }); setStack(item.id, (s) => [...s, l]); setOpen(l.id); document.querySelector('.panel-in')?.scrollTo({ top: 0, behavior: 'smooth' }); };
   const surprise = () => { const n = rnd(1, 3), pool = [...EFFECTS].sort(() => Math.random() - 0.5), used = new Set<string>(), s: Layer[] = []; for (const x of pool) { if (used.has(x.group) || s.length >= n || ['levels', 'sharpen', 'blur'].includes(x.id)) continue; used.add(x.group); const l = newLayer(x.id); s.push({ ...l, params: shake(l) }); } setStack(item.id, () => s); setOpen(s.at(-1)?.id ?? null); };
   return (
     <>
@@ -137,7 +138,7 @@ export function MatGrid({ value, onPick }: { value: string; onPick: (id: string)
 }
 
 function ArrangeTab({ item }: { item: Item }) {
-  const swap = async (f: File | undefined) => { if (!f) return; const { putAsset, loadPic } = await import('../state/assets'); try { const src = await putAsset(f), p = await loadPic(src), long = Math.max(item.w, item.h), k = long / Math.max(p.w, p.h); act.patch(item.id, { src, mask: undefined, crop: undefined, w: p.w * k, h: p.h * k }); } catch { set().say("couldn't open that one"); } };
+  const swap = async (f: File | undefined) => { if (!f) return; try { const src = await putAsset(f), p = await loadPic(src), long = Math.max(item.w, item.h), k = long / Math.max(p.w, p.h); act.patch(item.id, { src, mask: undefined, crop: undefined, w: p.w * k, h: p.h * k }); } catch { set().say("couldn't open that one"); } };
   return (
     <>
       <section><Head>order</Head><div className="words"><Word onClick={() => act.restack(item.id, 'front')}>to the top</Word><Word onClick={() => act.restack(item.id, 'up')}>up one</Word><Word onClick={() => act.restack(item.id, 'down')}>down one</Word><Word onClick={() => act.restack(item.id, 'back')}>to the bottom</Word></div></section>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MAT, MATERIALS } from '../gl/materials';
 import { PAPER_PRESETS, TAPE_PRESETS } from '../gl/stock';
 import { defaultText } from '../gl/type';
-import { putAsset } from '../state/assets';
+import { loadPic, putAsset } from '../state/assets';
 import { DESKS, FIN, PAPERS, paper, sticker, tape, words, type DeskKind, type Item, type Page } from '../state/doc';
 import { FORMATS, itemBlob, pageBlob, pageTex, save } from '../state/export';
 import { RECIPES, cook } from '../state/recipes';
@@ -20,7 +20,7 @@ export function Stickers() {
   return <section><Head>stickers</Head><p className="aside">tap one, or peel it off and drag it over</p>
     <div className="words">{(['gloss', 'holo', 'puffy', 'glitter'] as const).map((c) => <Word key={c} on={c === coat} onClick={() => setCoat(c)}>{c}</Word>)}</div>
     <div className="grid sheet">{SHEET.map(([n, a], i) => { const it = { ...sticker(`/art/stickers/${n}.webp`, a, 0, 0), seed: i, rot: 0, finish: { ...FIN.sticker, coat } }; return <Peel key={n} name={`${n.replace(/-/g, ' ')} sticker`} make={() => ({ ...sticker(`/art/stickers/${n}.webp`, a, 0, 0), finish: { ...FIN.sticker, coat } })}><ItemThumb it={it} px={210} /></Peel>; })}</div>
-    <label className="filebtn word"><span>make one from your own picture</span><input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const { loadPic } = await import('../state/assets'); try { const src = await putAsset(f), p = await loadPic(src); act.add({ ...sticker(src, p.w / p.h, 800, 560, 340) }); st().set({ drawer: null, tool: 'pick' }); st().say('now tap the thing you want to keep'); } catch { st().say("couldn't open that one"); } }} /></label></section>;
+    <label className="filebtn word"><span>make one from your own picture</span><input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const src = await putAsset(f), p = await loadPic(src); act.add({ ...sticker(src, p.w / p.h, 800, 560, 340) }); st().set({ drawer: null, tool: 'pick' }); st().say('now tap the thing you want to keep'); } catch { st().say("couldn't open that one"); } }} /></label></section>;
 }
 const SAY: [string, string, string][] = [['weird', 'puffy', 'bagel'], ['oh no', 'balloon', 'climate'], ['LOVE', 'chrome', 'chango'], ['hiya!', 'cut', 'dyna'], ['nope', 'fur', 'bagel'], ['yum', 'jelly', 'bagel'], ['best day', 'stitched', 'pacifico'], ['open late', 'neon', 'shantell'], ['WOW', 'block', 'anton'], ['dear diary', 'crayon', 'brush'], ['exhibit a', 'label', 'anton'], ['squish', 'clay', 'dyna']];
 export function WordsDrawer() {
@@ -63,7 +63,7 @@ function PageThumb({ page }: { page: Page }) {
 }
 export function PageDrawer() {
   const { doc } = useStore(), page = here(doc);
-  const ownDesk = async (f?: File) => { if (!f) return; try { const src = await putAsset(f); await import('../state/assets').then((m) => m.loadPic(src)); st().edit((d) => ({ ...d, desk: 'custom', deskSrc: src })); } catch { st().say("couldn't open that one"); } };
+  const ownDesk = async (f?: File) => { if (!f) return; try { const src = await putAsset(f); await loadPic(src); st().edit((d) => ({ ...d, desk: 'custom', deskSrc: src })); } catch { st().say("couldn't open that one"); } };
   return (
     <>
       <section><Head>notebook paper</Head><div className="grid sw">{PAPERS.map((p) => <button key={p.id} type="button" className="thing" aria-pressed={p.id === page.paper} onClick={() => act.page({ paper: p.id })}><span className="chipart"><Swatch kind="paper" paper={p.id} desk="felt" /></span><b>{p.name}</b></button>)}</div><Slider label="scrunched" min={0} max={100} def={45} value={page.crumple} onChange={(crumple) => act.page({ crumple }, 'crumple')} /></section>

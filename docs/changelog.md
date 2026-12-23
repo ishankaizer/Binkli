@@ -292,3 +292,7 @@ first — see [`architecture.md`](./architecture.md) for current file layout,
       "The text effects engine" section mirroring the image-effects one,
       and the README's lookup table gained a row pointing UI/styling
       changes straight at the CSS table instead of the engine docs.
+14. **Rebuilt from the ground up (2026-12-23).** Entries above describe code that no longer exists. One lit WebGL2
+   surface replaces the DOM/canvas page; 81 GPU effects replace the CPU ones; stickers, borders, tape, paper and
+   lettering are lit materials; the tools panel is one torn sheet; the tray is rendered props. New: tap-to-cut,
+   scissors, drawing, torch mode, multi-page notebook with page turn, undo/redo, autosave, export formats, 3D opening.
