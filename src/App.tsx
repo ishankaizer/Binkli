@@ -1,312 +1,112 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
-import './styles/components/App.css';
-import TopBar from './components/TopBar';
-import NotebookCanvas from './components/NotebookCanvas';
-import EffectsPanel from './components/EffectsPanel';
-import FolderShelf from './components/FolderShelf';
-import ExportModal from './components/ExportModal';
-import GradientLab from './components/GradientLab';
-import SplashScreen from './components/SplashScreen';
-import { FRAME_PRESETS, type FrameNodeData } from './components/FrameNode';
-import { NOTEBOOKS, type NotebookKey } from './lib/textures';
-import { createPlacedImage, createTextNode, duplicatePlacedImage, type PlacedImage } from './lib/imageNode';
-import { applyRecipe, type Recipe } from './lib/recipes';
-import { exportPlacedImage, type ExportFileType, type ExportPreset } from './lib/exportImage';
-import { renderGradient, type GradientPreset } from './lib/gradients';
-import { generateDemos } from './lib/demos';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import type { Board } from './gl/board';
+import { TAPE_PRESETS } from './gl/stock';
+import { cloneItem, tape, type Item } from './state/doc';
+import { starterPage } from './state/starter';
+import { act, here, restore, useStore, type Drawer } from './state/store';
+import { Label } from './ui/bits';
+import Desk, { NARROW, addFiles } from './ui/Desk';
+import { CrayonDrawer, ExportDrawer, PageDrawer, PapersDrawer, RecipesDrawer, Stickers, TapeDrawer, WordsDrawer } from './ui/Drawers';
+import Edit from './ui/Edit';
+import { BoardCtx, lettering, useMedia } from './ui/engine';
+import { ItemThumb } from './ui/Thumbs';
 
-export default function App() {
-  const [notebook, setNotebook] = useState<NotebookKey>('grid');
-  const [showSplash, setShowSplash] = useState(true);
-  const [showFolders, setShowFolders] = useState(false);
-  const [images, setImages] = useState<PlacedImage[]>(() => generateDemos());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showExport, setShowExport] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [frames, setFrames] = useState<FrameNodeData[]>([]);
-  const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
-  const [showGradientLab, setShowGradientLab] = useState(false);
-  // Copy/paste clipboard, holds a full PlacedImage snapshot, not just an id,
-  // so it survives the original being deleted before pasting.
-  const clipboardRef = useRef<PlacedImage | null>(null);
+const Intro = lazy(() => import('./ui/Intro'));
+const st = useStore.getState;
+if (import.meta.env.DEV) (window as unknown as { __s: unknown }).__s = useStore;
 
-  const paper = NOTEBOOKS.find((n) => n.key === notebook) ?? NOTEBOOKS[0];
-  const selectedImage = images.find((img) => img.id === selectedId) ?? null;
+const TRAY: { id: Exclude<Drawer, null> | 'photos' | 'torch'; name: string; art: string; r: number }[] = [
+  { id: 'photos', name: 'photos', art: 'photos', r: -4 }, { id: 'stickers', name: 'stickers', art: 'stickers', r: 3 }, { id: 'words', name: 'words', art: 'letters', r: -2 }, { id: 'tape', name: 'tape', art: 'tape', r: 5 },
+  { id: 'papers', name: 'paper', art: 'papers', r: -3 }, { id: 'crayon', name: 'draw', art: 'crayon', r: 4 }, { id: 'recipes', name: 'recipes', art: 'folders', r: -3 }, { id: 'torch', name: 'torch', art: 'torch', r: 2 },
+];
+let clip: Item | null = null;
 
-  const addFiles = useCallback((files: File[], centerX: number, centerY: number) => {
-    const created = files.map((file, i) => createPlacedImage(file, centerX + i * 18, centerY + i * 18));
-    setImages((prev) => [...prev, ...created]);
-    setSelectedId(created[created.length - 1]?.id ?? null);
-  }, []);
-
-  const updateImage = useCallback((id: string, patch: Partial<PlacedImage>) => {
-    setImages((prev) => prev.map((img) => (img.id === id ? { ...img, ...patch } : img)));
-  }, []);
-
-  const deleteImage = useCallback((id: string) => {
-    setImages((prev) => {
-      const target = prev.find((img) => img.id === id);
-      const rest = prev.filter((img) => img.id !== id);
-      // A duplicate shares its original's object URL, so only release it once
-      // nothing else on the page is still drawing from it.
-      if (target?.src && !rest.some((img) => img.src === target.src)) {
-        URL.revokeObjectURL(target.src);
-      }
-      return rest;
-    });
-    setSelectedId((cur) => (cur === id ? null : cur));
-  }, []);
-
-  const clearAll = useCallback(() => {
-    setImages((prev) => {
-      new Set(prev.map((img) => img.src).filter(Boolean)).forEach((src) => URL.revokeObjectURL(src));
-      return [];
-    });
-    setSelectedId(null);
-  }, []);
-
-  /** Nodes paint in array order, so front/back is just a move within it. */
-  const restack = useCallback((id: string, to: 'front' | 'back') => {
-    setImages((prev) => {
-      const node = prev.find((img) => img.id === id);
-      if (!node) return prev;
-      const rest = prev.filter((img) => img.id !== id);
-      return to === 'front' ? [...rest, node] : [node, ...rest];
-    });
-  }, []);
-
-  const addText = useCallback((centerX: number, centerY: number) => {
-    const node = createTextNode(centerX, centerY);
-    setImages((prev) => [...prev, node]);
-    setSelectedId(node.id);
-  }, []);
-
-  const addGradient = useCallback((preset: GradientPreset) => {
-    const canvas = renderGradient(preset.config, 480, 480);
-    const centerX = 300, centerY = 220;
-    const placed: PlacedImage = {
-      id: crypto.randomUUID(),
-      src: canvas.toDataURL('image/png'),
-      x: centerX - 110,
-      y: centerY - 110,
-      width: 220,
-      height: 220,
-      rotation: Math.random() * 6 - 3,
-      effectStack: [],
-      grain: 0,
-      cutout: { type: 'none', paperColor: '#F2EDE4', removeBackground: false, bgThreshold: 30 },
-    };
-    setImages((prev) => [...prev, placed]);
-    setSelectedId(placed.id);
-    setShowGradientLab(false);
-  }, []);
-
-  const selectImage = useCallback((id: string | null) => {
-    setSelectedId(id);
-    if (id) setSelectedFrameId(null);
-  }, []);
-
-  const selectFrame = useCallback((id: string | null) => {
-    setSelectedFrameId(id);
-    if (id) setSelectedId(null);
-  }, []);
-
-  const addFrame = useCallback((presetIndex: number, centerX: number, centerY: number) => {
-    const preset = FRAME_PRESETS[presetIndex];
-    if (!preset) return;
-    const frame: FrameNodeData = {
-      id: crypto.randomUUID(),
-      label: preset.label,
-      presetW: preset.presetW,
-      presetH: preset.presetH,
-      width: preset.displayW,
-      height: preset.displayH,
-      x: centerX - preset.displayW / 2,
-      y: centerY - preset.displayH / 2,
-      color: preset.color,
-    };
-    setFrames((prev) => [...prev, frame]);
-    setSelectedFrameId(frame.id);
-    setSelectedId(null);
-  }, []);
-
-  const updateFrame = useCallback((id: string, patch: Partial<FrameNodeData>) => {
-    setFrames((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
-  }, []);
-
-  const deleteFrame = useCallback((id: string) => {
-    setFrames((prev) => prev.filter((f) => f.id !== id));
-    setSelectedFrameId((cur) => (cur === id ? null : cur));
-  }, []);
-
-  const duplicateImage = useCallback(
-    (id: string) => {
-      const source = images.find((img) => img.id === id);
-      if (!source) return;
-      const copy = duplicatePlacedImage(source);
-      setImages((prev) => [...prev, copy]);
-      setSelectedId(copy.id);
-    },
-    [images],
-  );
-
-  const copyImage = useCallback((id: string) => {
-    const source = images.find((img) => img.id === id);
-    if (source) clipboardRef.current = source;
-  }, [images]);
-
-  const pasteImage = useCallback(() => {
-    const clip = clipboardRef.current;
-    if (!clip) return;
-    const copy = duplicatePlacedImage(clip);
-    clipboardRef.current = copy; // cascade: repeated pastes step diagonally
-    setImages((prev) => [...prev, copy]);
-    setSelectedId(copy.id);
-  }, []);
-
-  const handleRecipe = useCallback((recipe: Recipe) => {
-    if (!selectedId) return;
-    updateImage(selectedId, applyRecipe(recipe));
-  }, [selectedId, updateImage]);
-
-  const runExport = useCallback(
-    async (fileType: ExportFileType, preset: ExportPreset | null) => {
-      if (!selectedImage) return;
-      setExporting(true);
-      try {
-        await exportPlacedImage(selectedImage, fileType, preset);
-        setShowExport(false);
-      } finally {
-        setExporting(false);
-      }
-    },
-    [selectedImage],
-  );
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'Escape') {
-        setSelectedId(null);
-        setSelectedFrameId(null);
-        return;
-      }
-      if (selectedFrameId && (e.key === 'Delete' || e.key === 'Backspace')) {
-        e.preventDefault();
-        deleteFrame(selectedFrameId);
-        return;
-      }
-      if (!selectedId) return;
-      const meta = e.metaKey || e.ctrlKey;
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        deleteImage(selectedId);
-      } else if (meta && e.key.toLowerCase() === 'c') {
-        e.preventDefault();
-        copyImage(selectedId);
-      } else if (meta && e.key.toLowerCase() === 'd') {
-        e.preventDefault();
-        duplicateImage(selectedId);
-      } else if (e.key === ']') {
-        e.preventDefault();
-        restack(selectedId, 'front');
-      } else if (e.key === '[') {
-        e.preventDefault();
-        restack(selectedId, 'back');
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, selectedFrameId, deleteImage, copyImage, duplicateImage, restack, deleteFrame]);
-
-  // A single native paste handler covers both sources: a real image on the OS
-  // clipboard (a screenshot, an image copied from another app) is imported as
-  // a new photo; otherwise, if a photo on the page was copied with Cmd/Ctrl+C,
-  // paste duplicates it.
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
-      if (files.length) {
-        e.preventDefault();
-        addFiles(files, 260, 260);
-        return;
-      }
-      if (clipboardRef.current) {
-        e.preventDefault();
-        pasteImage();
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-  }, [addFiles, pasteImage]);
-
+function Tray({ onPhotos, away }: { onPhotos: () => void; away: boolean }) {
+  const { drawer, dark } = useStore();
+  const press = (id: (typeof TRAY)[number]['id']) => {
+    if (id === 'photos') onPhotos();
+    else if (id === 'torch') st().set({ dark: !dark });
+    else { const open = drawer === id ? null : id; st().set({ drawer: open, tool: open === 'crayon' ? 'crayon' : 'move', preview: null, ...(open === 'crayon' ? { sel: null } : {}) }); }
+  };
   return (
-    <div className="workstation">
-      <div className="scene-backdrop" style={{ background: paper.backdrop }} />
-
-      <TopBar
-        notebook={notebook}
-        onNotebook={setNotebook}
-        onClear={clearAll}
-        onFolders={() => setShowFolders((v) => !v)}
-        onExport={() => setShowExport(true)}
-        foldersOpen={showFolders}
-        hasContent={images.length > 0}
-        hasSelection={selectedId !== null}
-      />
-
-      <NotebookCanvas
-        paper={paper}
-        hasContent={images.length > 0}
-        images={images}
-        selectedId={selectedId}
-        onSelect={selectImage}
-        onUpdate={updateImage}
-        onDelete={deleteImage}
-        onDuplicate={duplicateImage}
-        onRestack={restack}
-        onAddFiles={addFiles}
-        onAddText={addText}
-        onOpenGradientLab={() => setShowGradientLab(true)}
-        frames={frames}
-        selectedFrameId={selectedFrameId}
-        onSelectFrame={selectFrame}
-        onUpdateFrame={updateFrame}
-        onDeleteFrame={deleteFrame}
-        onAddFrame={addFrame}
-      />
-
-      <EffectsPanel image={selectedImage} onUpdate={updateImage} />
-
-      <FolderShelf
-        open={showFolders}
-        onClose={() => setShowFolders(false)}
-        hasSelection={selectedId !== null}
-        onApply={handleRecipe}
-      />
-
-      <ExportModal
-        open={showExport}
-        onClose={() => {
-          if (!exporting) setShowExport(false);
-        }}
-        onExport={runExport}
-        busy={exporting}
-      />
-
-      <GradientLab
-        open={showGradientLab}
-        onClose={() => setShowGradientLab(false)}
-        onPick={addGradient}
-      />
-
-      <AnimatePresence>
-        {showSplash && <SplashScreen onStart={() => setShowSplash(false)} />}
-      </AnimatePresence>
-    </div>
+    <nav className="tray" data-away={away} aria-label="things to put on the page">
+      {TRAY.map((t, i) => (
+        <motion.button key={t.id} type="button" className="prop" data-lit aria-pressed={t.id === 'torch' ? dark : drawer === t.id} onClick={() => press(t.id)}
+          initial={{ y: 170, rotate: t.r * 5 }} animate={{ y: drawer === t.id ? -16 : 0, rotate: drawer === t.id ? 0 : t.r }} transition={{ type: 'spring', stiffness: 420, damping: 20, delay: drawer ? 0 : i * 0.02 }}
+          whileHover={{ y: -20, rotate: -t.r * 1.4, scale: 1.09, transition: { type: 'spring', stiffness: 520, damping: 15 } }} whileTap={{ scale: 0.93, y: -6, transition: { type: 'spring', stiffness: 900, damping: 26 } }}>
+          <img src={`/art/props/${t.art}.webp`} alt="" draggable={false} /><span>{t.name}</span>
+        </motion.button>
+      ))}
+    </nav>
   );
 }
+function Note({ text }: { text: string }) {
+  return <motion.div className="note" role="status" initial={{ y: -90, rotate: -5 }} animate={{ y: 0, rotate: -1.2 }} exit={{ y: -110, rotate: 4 }} transition={{ type: 'spring', stiffness: 420, damping: 24 }}><ItemThumb it={{ ...tape(TAPE_PRESETS[0].stock, 0, 0), w: 420, h: 46, rot: 0, seed: 6 }} px={900} k="note" /><p>{text}</p></motion.div>;
+}
+
+export default function App() {
+  const [board, setBoard] = useState<Board | null>(null); const [leaving, setLeaving] = useState(false); const [first, setFirst] = useState(true);
+  const { doc, sel, drawer, intro, ready, dark, note, past, future, tool } = useStore(); const page = here(doc), item = page.items.find((i) => i.id === sel) ?? null; const file = useRef<HTMLInputElement>(null); const narrow = useMedia(NARROW);
+
+  useEffect(() => { void restore().then((had) => setFirst(!had)); }, []);
+  const enter = (how: 'open' | 'photo') => {
+    if (leaving) return; if (how === 'photo') file.current?.click();
+    if (how === 'open' && first && !page.items.length) st().edit((d) => ({ ...d, pages: d.pages.map((p, i) => (i === d.at ? { ...p, items: starterPage() } : p)) }));
+    setLeaving(true); setTimeout(() => { st().set({ intro: false }); setLeaving(false); }, 1150);
+  };
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const s = st(), el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && (el as HTMLInputElement).type !== 'range') { if (e.key === 'Escape') el.blur(); return; }
+      if (s.intro) return; const it = here(s.doc).items.find((i) => i.id === s.sel), m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(); const hit = () => e.preventDefault();
+      if (m && k === 'z') { hit(); if (e.shiftKey) s.redo(); else s.undo(); } else if (m && k === 'y') { hit(); s.redo(); } else if (m && k === 'd' && it) { hit(); act.duplicate(it.id); }
+      else if (m && k === 'c' && it) { clip = it; } else if (m && k === 'x' && it) { clip = it; act.remove(it.id); }
+      else if (m) return; else if (e.key === 'Escape') { if (s.tool !== 'move') s.set({ tool: 'move', drawer: s.drawer === 'crayon' ? null : s.drawer }); else if (s.drawer) s.set({ drawer: null }); else s.select(null); }
+      else if (k === 't' ) s.set({ dark: !s.dark });
+      else if (!it || el.tagName === 'INPUT') return;
+      else if (k === 'delete' || k === 'backspace') { hit(); act.remove(it.id); } else if (k === ']') act.restack(it.id, e.shiftKey ? 'front' : 'up'); else if (k === '[') act.restack(it.id, e.shiftKey ? 'back' : 'down');
+      else if (k.startsWith('arrow') && !it.locked) { hit(); const d = e.shiftKey ? 20 : 2; act.patch(it.id, { x: it.x + (k === 'arrowleft' ? -d : k === 'arrowright' ? d : 0), y: it.y + (k === 'arrowup' ? -d : k === 'arrowdown' ? d : 0) }, 'nudge'); }
+    };
+    const paste = (e: ClipboardEvent) => { if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return; const f = [...(e.clipboardData?.files ?? [])]; if (f.length) { e.preventDefault(); void addFiles(f); } else if (clip && !st().intro) { const c = cloneItem(clip); clip = c; act.add(c); } };
+    addEventListener('keydown', key); addEventListener('paste', paste); return () => { removeEventListener('keydown', key); removeEventListener('paste', paste); };
+  }, []);
+
+  /* the things lying on the desk are lit by the same torch as the page */
+  useEffect(() => {
+    document.documentElement.dataset.dark = String(dark); if (!dark) return; let raf = 0;
+    const lit = (e: PointerEvent) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('[data-lit]').forEach((n) => { const r = n.getBoundingClientRect(), d = Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY) / (Math.min(innerWidth, innerHeight) * 0.36); n.style.setProperty('--lit', String(0.2 + 0.95 / (1 + d * d * 2.4))); })); };
+    addEventListener('pointermove', lit, { passive: true }); return () => { removeEventListener('pointermove', lit); cancelAnimationFrame(raf); };
+  }, [dark]);
+
+  const D = drawer === 'stickers' ? Stickers : drawer === 'words' ? WordsDrawer : drawer === 'tape' ? TapeDrawer : drawer === 'papers' ? PapersDrawer : drawer === 'crayon' ? CrayonDrawer : drawer === 'recipes' ? RecipesDrawer : drawer === 'export' ? ExportDrawer : null;
+  const view = drawer ?? (item ? `edit-${item.id}` : 'page');
+  return (
+    <BoardCtx.Provider value={board}>
+      <MotionConfig reducedMotion="user">
+        <Desk onBoard={setBoard} />
+        <input ref={file} type="file" accept="image/*" multiple hidden data-testid="photos" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(f); }} />
+        {!intro && (
+          <>
+            <header className="top">
+              <button type="button" className="mark" data-lit aria-label="Binkli, back to the dark room" onClick={() => { setFirst(false); st().set({ intro: true, sel: null, drawer: null, tool: 'move' }); }}><ItemThumb it={lettering('Binkli', 'puffy', 'bagel')} px={420} k="mark" /></button>
+              <div className="strip" data-lit><Label size={30} disabled={!past.length} onClick={() => st().undo()} title="undo">undo</Label><Label size={30} disabled={!future.length} onClick={() => st().redo()} title="redo">redo</Label></div>
+              <div className="strip leaf" data-lit>{doc.at > 0 && <Label size={30} onClick={() => act.turn(-1)}>back</Label>}<Label size={30} tone="blue" onClick={() => act.turn(1)}>{doc.at < doc.pages.length - 1 ? 'next page' : 'new page'}</Label><Label size={30} tone="red" onClick={() => st().set({ drawer: drawer === 'export' ? null : 'export', tool: 'move' })}>{drawer === 'export' ? 'done' : 'save'}</Label></div>
+            </header>
+            {ready && !page.items.length && tool === 'move' && <button type="button" className="empty" onClick={() => file.current?.click()}><b>drop a photo here</b><span>or tap to choose one</span></button>}
+            <Tray onPhotos={() => file.current?.click()} away={narrow && (!!drawer || !!item)} />
+            <motion.aside className="panel" aria-label="tools" data-open={!narrow || !!drawer || !!item} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.35 }}>
+              <div className="panel-in" key={view}>
+                {(drawer || (narrow && item)) && <Word0 short={narrow} onClick={() => { st().set({ drawer: null, tool: 'move' }); if (!drawer) st().select(null); }} />}
+                {D ? <D /> : item ? <Edit item={item} /> : <PageDrawer />}
+              </div>
+            </motion.aside>
+          </>
+        )}
+        <AnimatePresence>{note && <Note key={note} text={note} />}</AnimatePresence>
+        {intro && <Suspense fallback={<div className="intro" />}><Intro first={first} leaving={leaving} onEnter={enter} /></Suspense>}
+      </MotionConfig>
+    </BoardCtx.Provider>
+  );
+}
+const Word0 = ({ onClick, short }: { onClick: () => void; short: boolean }) => <button type="button" className="word shut" onClick={onClick}><span>{short ? 'done' : 'put it away'}</span></button>;
