@@ -30,6 +30,18 @@ Skins are cached per item and rebuilt when their inputs or the size bucket chang
 
 "Fresh page" turns to a new page and keeps the old one.
 
+## Batch editing: the line
+
+A page with `kind: 'line'` is a drying line. Its items are photos, `src/state/line.ts` works out where each one hangs, and every edit re-hangs them. `act.look()` changes effects and edges; `followers()` decides who else gets the change: everything on the line except photos marked `own`, or everything picked on a normal page.
+
+The line shows copies of at most 1100 px (`src#s` in `assets.ts`). `printAll()` in `export.ts` loads the originals one at a time, renders each at its final size and lets it go, so a big pile doesn't fill memory. Files are saved one by one, into a chosen folder where the browser allows it, or through the share sheet on phones.
+
+`page.cut` holds size, crop-to-fill or keep-whole, background colour and file type; `item.focus` is which part of a photo survives cropping.
+
+## Picking several things
+
+`sel` is the main item and `more` is everything else picked. `picked()` returns them all. Handles show for one item only.
+
 ## Cut-outs
 
 `src/state/cut.ts` runs MediaPipe's interactive segmenter in the browser. The model (6 MB) and its WebAssembly load on first use and are served from this site; photos are never uploaded. `@mediapipe/tasks-vision` is pinned to 0.10.x because 1.x needs a different 30 MB model.

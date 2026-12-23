@@ -165,6 +165,36 @@ elif prop == 'crayon':
         lathe([(.32, 2.6), (.32, 2.72), (.24, 2.78), (.1, 3.3), (.06, 3.36), (0, 3.37)], wax, L_, rot_)
     cray('#2f49d1', '#5f78ee', -1.35, -.75, .35, 28); cray('#ff5a3c', '#ff8a70', -1.1, 1.1, .35, -22); cray('#1f8f5f', '#58b88b', -1.55, .1, .95, 4)
     camera(58, 4.3, target=(.1, 0, .3))
+elif prop == 'peg':
+    # a wooden clothes peg seen from the front: two halves, a wire spring round the middle
+    for z in (0, .2):
+        me = bpy.data.meshes.new('p'); T_ = .15
+        out = [(-.2, -1.0), (-.13, -1.06), (.13, -1.06), (.2, -1.0), (.2, .82), (.15, 1.02), (.06, 1.08), (-.06, 1.08), (-.15, 1.02), (-.2, .82)]
+        n = len(out); vs = [(x, y, z) for x, y in out]+[(x, y, z+T_) for x, y in out]
+        me.from_pydata(vs, [], [tuple(range(n-1, -1, -1)), tuple(range(n, 2*n))]+[(i, (i+1) % n, n+(i+1) % n, n+i) for i in range(n)])
+        o = bpy.data.objects.new('p', me); link(o, mat('w', '#d9aa6b', .55, coat=.12, bump=.55, bscale=7)); o.scale = (1, 1, 1)
+        b_ = o.modifiers.new('b', 'BEVEL'); b_.width = .035; b_.segments = 4
+    st = mat('st', '#cfd2d6', .2, metal=1)
+    for y in (-.02, .07, .16, .25):
+        cu = bpy.data.curves.new('w', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .042; cu.bevel_resolution = 6; sp = cu.splines.new('NURBS'); pts = [(-.27, y-.03, .1), (-.24, y-.02, .36), (0, y, .44), (.24, y+.02, .36), (.27, y+.03, .1)]
+        sp.points.add(4); sp.use_endpoint_u = True; sp.order_u = 4
+        for q, c_ in zip(sp.points, pts): q.co = (*c_, 1)
+        o = bpy.data.objects.new('w', cu); cu.materials.append(st); link(o)
+    camera(90, 2.4, (200, 420))
+elif prop == 'line':
+    # the tray icon: three prints pegged on a string
+    st = mat('s', '#e8dcc0', .8, bump=.6, bscale=40); wd = mat('w', '#d9aa6b', .55, coat=.15, bump=.4, bscale=9); wh = mat('pp', '#fbf8f0', .6)
+    cu = bpy.data.curves.new('w', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .045; sp = cu.splines.new('NURBS'); sp.points.add(4); sp.use_endpoint_u = True; sp.order_u = 4
+    sg = lambda x: 1.18+.10*x*x
+    for q, x in zip(sp.points, (-2.5, -1.2, 0, 1.2, 2.5)): q.co = (x, sg(x), .16, 1)
+    o = bpy.data.objects.new('w', cu); cu.materials.append(st); link(o)
+    A = os.environ.get('ART', R+'/art/pictures')
+    for i, (f, x, a) in enumerate((('sunflowers', -1.42, 5), ('great-wave', 0, -3), ('pearl-earring', 1.42, -7))):
+        y = sg(x)-.92; ro = (rad(-4), 0, rad(a)); sheet(1.16, 1.42, wh, (x, y, .05+i*.02), ro, thick=.03, bend=lambda u, v: .10*(1-v)**2); im_ = bpy.data.images.load(f'{A}/{f}.jpg'); ar = im_.size[0]/im_.size[1]; t_ = 1.02/1.12
+        u = (0, .5-ar/t_/2, 1, .5+ar/t_/2) if ar < t_ else (.5-t_/ar/2, 0, .5+t_/ar/2, 1)
+        sheet(1.02, 1.12, mat('i', img=f'{A}/{f}.jpg', rough=.25, coat=.5), (x+math.sin(rad(a))*-.08, y+.07, .075+i*.02), ro, uv=u, thick=0, bend=lambda u, v: .10*(1-v)**2)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x-math.sin(rad(a))*.72, sg(x)-.10, .22), rotation=(0, 0, rad(a+4))); c_ = bpy.context.object; c_.scale = (.15, .56, .17); c_.data.materials.append(wd); b_ = c_.modifiers.new('b', 'BEVEL'); b_.width = .04; b_.segments = 4
+    camera(70, 4.9, (640, 460), target=(0, .4, 0))
 elif prop == 'pin':
     r = mat('r', '#ff5a3c', .12, coat=1, sss=.03)
     lathe([(0, .95), (.3, .94), (.36, .88), (.35, .8), (.2, .72), (.17, .3), (.34, .14), (.36, .06), (.3, 0), (0, 0)], r, (0, 0, .5), (rad(-14), rad(16), 0))

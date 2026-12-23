@@ -296,3 +296,11 @@ first — see [`architecture.md`](./architecture.md) for current file layout,
    surface replaces the DOM/canvas page; 81 GPU effects replace the CPU ones; stickers, borders, tape, paper and
    lettering are lit materials; the tools panel is one torn sheet; the tray is rendered props. New: tap-to-cut,
    scissors, drawing, torch mode, multi-page notebook with page turn, undo/redo, autosave, export formats, 3D opening.
+15. **Batch editing, more of everything (2026-12-23).**
+   - Fixed: the handles now turn about the middle of an item (the frame was turning about its corner).
+   - Batch line: hang a pile of photos, give them all one look, make single exceptions, cut them all out, choose a size, save as separate files.
+   - Several things can be picked at once; copy, paste, alt-drag, straight-line drags and the usual design-tool shortcuts. `?` lists them.
+   - 31 more effects, plain names and descriptions, search with synonyms, an editable gradient, typed values, and control over where an effect lands.
+   - 54 recipes by mood, and your own can be saved.
+   - 19 more papers, 8 more desks, 32 more fonts, 17 more materials, word shapes, a steadier pen.
+   - Five opening rooms, five starter pages, and famous pictures to borrow.

@@ -31,11 +31,15 @@ export async function sweepAssets(used: Set<string>) {
   for (const k of keys) if (!used.has(`asset:${String(k)}`)) await tx('assets', 'readwrite', (s) => s.delete(k) as IDBRequest<undefined>);
 }
 
-export interface Pic { img: ImageBitmap | HTMLImageElement; w: number; h: number }
+export interface Pic { img: ImageBitmap | HTMLImageElement; w: number; h: number; /** size of the file itself */ nw: number; nh: number }
 const pics = new Map<string, Promise<Pic>>();
-export function loadPic(src: string): Promise<Pic> {
-  let p = pics.get(src);
+/** `src#s` is the small version (long side 1100): a line of forty phone photos at full size would not fit in memory. */
+export const SMALL = '#s';
+export const small = (src: string) => src + SMALL;
+export function loadPic(key: string): Promise<Pic> {
+  let p = pics.get(key);
   if (!p) {
+    const lite = key.endsWith(SMALL), src = lite ? key.slice(0, -SMALL.length) : key;
     p = (async () => {
       let blob: Blob | undefined;
       if (src.startsWith('asset:')) {
@@ -48,19 +52,21 @@ export function loadPic(src: string): Promise<Pic> {
         const i = new Image();
         i.src = url;
         await i.decode();
-        const w = i.naturalWidth || 800, h = i.naturalHeight || 800;
-        const cap = 4096, k = Math.min(1, cap / Math.max(w, h));
-        const c = await createImageBitmap(i, { resizeWidth: Math.round(w * k), resizeHeight: Math.round(h * k), resizeQuality: 'high' });
-        return { img: c, w: c.width, h: c.height };
+        const nw = i.naturalWidth || 800, nh = i.naturalHeight || 800;
+        const cap = lite ? 1100 : 4096, k = Math.min(1, cap / Math.max(nw, nh));
+        const c = await createImageBitmap(i, { resizeWidth: Math.round(nw * k), resizeHeight: Math.round(nh * k), resizeQuality: 'high' });
+        return { img: c, w: c.width, h: c.height, nw, nh };
       } finally { if (blob) URL.revokeObjectURL(url); }
     })();
-    p.catch(() => pics.delete(src));
-    pics.set(src, p);
+    p.catch(() => pics.delete(key));
+    pics.set(key, p);
   }
   return p;
 }
+/** Let go of a decoded picture; it will simply be read again if anyone asks. */
+export function dropPic(key: string) { const p = pics.get(key); if (!p) return; pics.delete(key); void p.then((q) => { if ('close' in q.img) q.img.close(); }).catch(() => null); }
 export async function picCanvas(src: string, max: number): Promise<HTMLCanvasElement> {
-  const p = await loadPic(src);
+  const key = max <= 1100 && !src.endsWith(SMALL) ? small(src) : src, p = await loadPic(key);
   const k = Math.min(1, max / Math.max(p.w, p.h));
   const c = document.createElement('canvas'); c.width = Math.round(p.w * k); c.height = Math.round(p.h * k);
   c.getContext('2d', { willReadFrequently: true })!.drawImage(p.img, 0, 0, c.width, c.height);

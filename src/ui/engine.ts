@@ -38,17 +38,19 @@ export function useRender(key: string | null, make: (b: Board) => Tex | Promise<
     const paint = (d: ImageData) => { const c = ref.current; if (!c || dead) return; c.width = d.width; c.height = d.height; c.getContext('2d')!.putImageData(d, 0, 0); c.dataset.on = '1'; };
     const hit = cache.get(key);
     if (hit) { paint(hit); return; }
-    const cancel = enqueue(() => {
+    let cancel = () => {}; const go = () => { cancel = enqueue(() => {
       void (async () => {
         try {
           const t = await mk.current(board);
           const d = board.core.read(t); board.core.release(t);
-          if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+          if (cache.size > 700) cache.delete(cache.keys().next().value as string);
           cache.set(key, d); paint(d);
         } catch (e) { console.warn('render', e); }
       })();
-    });
-    return () => { dead = true; cancel(); };
+    }); };
+    /* nothing is drawn until it is about to be seen: there are over a hundred effects */
+    const c = ref.current; if (!c) return; const eye = new IntersectionObserver((l) => { if (l.some((e) => e.isIntersecting)) { eye.disconnect(); go(); } }, { rootMargin: '260px' }); eye.observe(c.parentElement ?? c);
+    return () => { dead = true; eye.disconnect(); cancel(); };
   }, [board, key]);
   return ref;
 }

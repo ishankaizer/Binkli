@@ -24,10 +24,10 @@ Vercel builds the branch `claude/image-effects-editor-app-Ixmsa` (framework: Vit
 | | |
 |---|---|
 | `src/gl/` | the renderer: `board.ts` (desk, page, items, panel paper, page turn), `scene.glsl.ts` (its shaders), `finish.ts` (borders and coatings), `materials.ts` (what letters are made of), `stock.ts` (papers and tapes) |
-| `src/fx/` | the 81 effects. One object each; the controls are generated from it |
-| `src/state/` | document, undo, autosave, cut-outs, recipes, export |
-| `src/ui/` | desk interaction, tool panel, tray, 3D opening |
-| `public/art/` | cleaned stickers, rendered props, paper maps, crayon marks |
+| `src/fx/` | the 112 effects. One object each; the controls are generated from it. `about.ts` holds their names, descriptions and search words |
+| `src/state/` | document, undo, autosave, cut-outs, recipes, starter pages, the batch line, export |
+| `src/ui/` | desk interaction, tool panel, tray, batch panel, the five opening rooms |
+| `public/art/` | cleaned stickers, rendered props, paper maps, crayon marks, and `pictures/`: public-domain artworks and NASA photos to play with |
 | `public/folders`, `public/stickers`, `public/textures` | the original scans and photos. Don't redraw these |
 | `scripts/` | how everything in `public/art` was made |
 

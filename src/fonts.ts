@@ -13,8 +13,48 @@ import '@fontsource/monoton/latin.css';
 import '@fontsource/chango/latin.css';
 import '@fontsource/limelight/latin.css';
 import '@fontsource/caveat-brush/latin.css';
-import { FONTS } from './gl/type';
+import '@fontsource/bungee-shade/latin.css';
+import '@fontsource/rubik-glitch/latin.css';
+import '@fontsource/rubik-wet-paint/latin.css';
+import '@fontsource/rubik-bubbles/latin.css';
+import '@fontsource/modak/latin.css';
+import '@fontsource/shrikhand/latin.css';
+import '@fontsource/unbounded/latin-900.css';
+import '@fontsource/silkscreen/latin-700.css';
+import '@fontsource/pixelify-sans/latin-700.css';
+import '@fontsource/creepster/latin.css';
+import '@fontsource/jacquard-24/latin.css';
+import '@fontsource/rye/latin.css';
+import '@fontsource/kablammo/latin.css';
+import '@fontsource/rampart-one/latin.css';
+import '@fontsource/potta-one/latin.css';
+import '@fontsource/tilt-prism/latin.css';
+import '@fontsource/danfo/latin.css';
+import '@fontsource/oi/latin.css';
+import '@fontsource/moirai-one/latin.css';
+import '@fontsource/gajraj-one/latin.css';
+import '@fontsource/instrument-serif/latin.css';
+import '@fontsource/reenie-beanie/latin.css';
+import '@fontsource/gloria-hallelujah/latin.css';
+import '@fontsource/knewave/latin.css';
+import '@fontsource/monsieur-la-doulaise/latin.css';
+import '@fontsource/bangers/latin.css';
+import '@fontsource/faster-one/latin.css';
+import '@fontsource/butcherman/latin.css';
+import '@fontsource/londrina-shadow/latin.css';
+import '@fontsource/sacramento/latin.css';
+import '@fontsource/righteous/latin.css';
+import '@fontsource/rubik-puddles/latin.css';
+import { FONTS, fontOf } from './gl/type';
 
-let ready: Promise<unknown> | null = null;
-/** Canvas text silently falls back unless the face is loaded first. */
-export const fontsReady = () => (ready ??= Promise.all(FONTS.map((f) => document.fonts.load(`${f.weight ?? 400} 40px ${f.css}`, 'Aa!').catch(() => null))));
+/* Canvas text silently falls back unless the face is loaded first, and there are far too many faces to load up front. */
+const have = new Map<string, Promise<unknown>>(), done = new Set<string>();
+export const loadFont = (id: string): Promise<unknown> => {
+  const f = fontOf(id); let p = have.get(f.id);
+  if (!p) { p = document.fonts.load(`${f.weight ?? 400} 40px ${f.css}`, 'Aa!').catch(() => null).then(() => { done.add(f.id); }); have.set(f.id, p); }
+  return p;
+};
+export const hasFont = (id: string) => done.has(fontOf(id).id);
+/** The faces the interface itself is lettered in. */
+export const fontsReady = () => Promise.all(['bagel', 'anton', 'dyna', 'shantell', 'brush'].map(loadFont));
+export const allFonts = () => Promise.all(FONTS.map((f) => loadFont(f.id)));

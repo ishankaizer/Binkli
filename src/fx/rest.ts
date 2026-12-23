@@ -1,3 +1,4 @@
+import { gauss } from './blur';
 import { BLUE, fx, ink, INK, num, PAPER, pick, RED } from './types';
 
 export const COLOUR = [
@@ -28,11 +29,8 @@ export const DEVELOP = [
   fx('sharpen', 'Crispen', 'develop', { amount: num('amount', 0, 100, 45), radius: num('radius', 1, 30, 4) }, `vec4 fx(vec2 uv){ vec4 c=S(uv); return vec4(clamp(c.rgb+(c.rgb-soft(uv,p_radius*U).rgb)*p_amount*.028,0.,1.),c.a); }`, { tags: 'sharpen clarity hdr' }),
 ];
 
-const gauss = (key: string, dir: string) => `
-  vec4 fx(vec2 uv){ float r=${key}*U; vec2 d=${dir}*r/uRes/12.; vec4 s=vec4(0); float w=0.; for(int i=-12;i<=12;i++){ float x=float(i),g=exp(-x*x/52.); s+=texture(uSrc,uv+d*x)*g; w+=g; } s/=w; return vec4(s.a>.002?s.rgb/s.a:vec3(0),s.a); }`;
 
 export const LIGHT = [
-  fx('blur', 'Blur', 'light', { radius: num('radius', 0, 160, 24) }, [{ body: gauss('p_radius*.5', 'vec2(1,0)') }, { body: gauss('p_radius*.5', 'vec2(0,1)') }, { body: gauss('p_radius', 'vec2(1,0)') }, { body: gauss('p_radius', 'vec2(0,1)') }], { tags: 'gaussian soft' }),
   fx('tilt', 'Toy Town', 'light', { radius: num('blur', 0, 80, 30), pos: num('focus', 0, 100, 55), width: num('in-focus band', 2, 70, 18), angle: num('angle', -45, 45, 0) }, ['vec2(1,0)', 'vec2(0,1)'].map((d) => ({ body: `
   vec4 fx(vec2 uv){ float y=(rot(radians(p_angle))*(uv-vec2(.5,p_pos*.01))).y; float k=smoothstep(p_width*.005,p_width*.005+.32,abs(y)); vec2 d=${d}*p_radius*U*k/uRes/10.; vec4 s=vec4(0); float w=0.; for(int i=-10;i<=10;i++){ float g=exp(-float(i*i)/42.); s+=texture(uSrc,uv+d*float(i))*g; w+=g; } s/=w; vec3 c=s.a>.002?s.rgb/s.a:vec3(0); return vec4(mix(vec3(lum(c)),c,1.1),s.a); }` })), { tags: 'tilt shift miniature depth field' }),
   fx('dream', 'Dream Glow', 'light', { radius: num('spread', 4, 160, 55), amount: num('glow', 0, 100, 60), catch: num('catch from', 0, 100, 45), tint: ink('tint', '#ffd9c9') }, [{ scale: .5, body: `vec4 fx(vec2 uv){ vec4 c=soft(uv,3.*U); float l=lum(c.rgb); return vec4(c.rgb*smoothstep(p_catch*.01-.15,p_catch*.01+.25,l),c.a); }` }, { scale: .5, body: gauss('p_radius', 'vec2(1,0)') }, { scale: .5, body: gauss('p_radius', 'vec2(0,1)') }, { body: `vec4 fx(vec2 uv){ vec4 c=O(uv); vec3 g=texture(uSrc,uv).rgb*p_tint*p_amount*.017; return vec4(1.-(1.-c.rgb)*(1.-clamp(g,0.,1.)),c.a); }` }], { tags: 'bloom orton glow halation' }),
